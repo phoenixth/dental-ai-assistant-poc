@@ -8,7 +8,6 @@ on:
 
 permissions:
   contents: read
-  pull-requests: write
 
 jobs:
   verify:
@@ -31,6 +30,9 @@ jobs:
     needs: verify
     runs-on: ubuntu-latest
     if: ${{ github.event_name == 'pull_request' && github.actor != 'dependabot[bot]' }}
+    permissions:
+      contents: read
+      pull-requests: write
     steps:
       - uses: actions/checkout@v4
 
@@ -46,7 +48,7 @@ jobs:
           fi
           gh pr diff "$PR_NUMBER" > pr.diff
           python3 - <<'PY'
-          import json, os, urllib.request
+          import json, os, re, urllib.request
 
           with open("pr.diff", "r", encoding="utf-8", errors="replace") as f:
               diff = f.read()[:18000]
@@ -54,6 +56,11 @@ jobs:
           if not diff.strip():
               print("Empty diff, skipping review.")
               raise SystemExit(0)
+
+          # PDPA redaction before sending diff to external LLM
+          diff = re.sub(r"(?<!\d)\d{1}[-\s]?\d{4}[-\s]?\d{5}[-\s]?\d{2}[-\s]?\d{1}(?!\d)", "[REDACTED_THAI_ID]", diff)
+          diff = re.sub(r"(?<!\d)(?:\+66[-\s]?\d{1,2}[-\s]?\d{3,4}[-\s]?\d{4}|0[689]\d[-\s]?\d{3}[-\s]?\d{4}|02[-\s]?\d{3}[-\s]?\d{4})(?!\d)", "[REDACTED_PHONE]", diff)
+          diff = re.sub(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b", "[REDACTED_EMAIL]", diff)
 
           prompt = (
               "You are a senior Python & AI Security reviewer for a PDPA-aware Dental Clinic RAG service.\n"
