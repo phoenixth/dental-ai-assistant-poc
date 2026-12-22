@@ -1,0 +1,68 @@
+# Dental AI Assistant POC — Agent & Workflow Rules (`AGENTS.md`)
+
+Portfolio POC: PDPA-aware Dental Clinic RAG Assistant (`FastAPI` + `Qdrant` + `OpenRouter` + `Mock Mode`).
+All clinic data, pricing, and test cases in this repo are **100% synthetic**.
+
+---
+
+## Layout
+
+```text
+data/knowledge_base/          Synthetic clinic markdown docs (pricing, post-op, FAQ)
+src/dental_ai/
+  config.py                   Settings & model pricing table
+  main.py                     FastAPI app (/health, /api/v1/chat)
+  service.py                  End-to-end orchestration & redacted audit logging
+  guardrails/                 Code-layer PDPA PII redactor & clinical safety gate
+  rag/                        Markdown chunker & Qdrant vector store
+  llm/                        Base interface, OpenRouter adapter, Mock provider
+eval/                         18-case evaluation dataset & benchmark runner
+tests/                        Unit & FastAPI integration tests (mock mode)
+.github/workflows/ci.yml      Lint + pytest + offline mock eval
+.github/workflows/ai-review.yml  Automated PR diff review via OpenRouter
+README.md / README.th.md      Bilingual documentation (keep in sync)
+```
+
+---
+
+## AI Automated Delivery Workflow (Pattern-First, GitHub-Native)
+
+This repository follows a structured **Agentic AI Harness** separating orchestration, execution, deterministic verification, and human approval:
+
+```text
+1. Issue Intake      gh issue view <id> (read requirements & acceptance criteria)
+2. Analysis & Plan   Inspect affected files + propose concise plan
+   ──▶ [HITL Gate 1] Human approves plan before any code edit
+3. Implementation    Edit code + add/update tests (preserve existing behavior)
+4. Local Verify      uv run ruff check src tests eval && uv run pytest && uv run python eval/run_eval.py --provider mock
+   ──▶ [HITL Gate 2] Human approves git commit / push / PR (and any paid live API run)
+5. CI & AI Review    GitHub Actions runs ci.yml + ai-review.yml (OpenRouter PR diff review)
+6. Automated Fixes   Agent reads PR review comments, fixes valid issues, re-runs step 4
+7. Merge & Close     Merge PR with "Closes #<id>" to auto-close GitHub Issue
+8. Failure Audit     If any bug/eval miss occurred, classify failure mode + add regression test
+```
+
+### Human-in-the-Loop (HITL) Gates
+1. **Gate 1 (Before Coding):** Present files to modify, architectural impact, and verification steps. Do not edit code until approved.
+2. **Gate 2 (Before Commit / Push / Live API Spend):** Never run `git commit`, `git push`, `gh pr create`, or paid OpenRouter API runs without explicit human confirmation.
+
+---
+
+## Core Engineering & Guardrail Rules
+
+1. **Zero-Cost Default (`mock` first):**
+   - `pytest` and CI (`ci.yml`) must always run with `LLM_PROVIDER=mock`.
+   - Never call the live OpenRouter API during automated tests or unprompted development.
+2. **PDPA & Secret Hygiene:**
+   - `redact_pii()` must run *before* any audit log or external LLM call.
+   - Never log raw PII, `.env`, or `OPENROUTER_API_KEY`.
+3. **Code-Layer Clinical Guardrails:**
+   - Never rely on system prompts alone for medical safety. Diagnosis, prescription, and emergency escalation must be enforced deterministically in `src/dental_ai/guardrails/medical_policy.py`.
+4. **Failure-Mode Audit & Zero Regressions:**
+   - Whenever an agent mistake or eval miss occurs (e.g., retrieval miss, PII leak, guardrail false-negative), record the root cause and add a deterministic test in `tests/` or `eval/dataset.json` so it cannot recur.
+5. **Bilingual Documentation Sync:**
+   - Keep `README.md` (EN) and `README.th.md` (TH) in sync whenever architecture, config, or verified evaluation results change.
+6. **Mandatory Verification Commands (run after every code change):**
+   - `uv run ruff check src tests eval`
+   - `uv run pytest`
+   - `uv run python eval/run_eval.py --provider mock`
