@@ -18,8 +18,7 @@ src/dental_ai/
   llm/                        Base interface, OpenRouter adapter, Mock provider
 eval/                         18-case evaluation dataset & benchmark runner
 tests/                        Unit & FastAPI integration tests (mock mode)
-.github/workflows/ci.yml      Lint + pytest + offline mock eval
-.github/workflows/ai-review.yml  Automated PR diff review via OpenRouter
+.github/workflows/ci.yml      Lint + pytest + offline mock eval, then AI PR review (`needs: verify`)
 README.md / README.th.md      Bilingual documentation (keep in sync)
 ```
 
@@ -27,24 +26,29 @@ README.md / README.th.md      Bilingual documentation (keep in sync)
 
 ## AI Automated Delivery Workflow (Pattern-First, GitHub-Native)
 
+Branching model: **`develop`** (integration) and **`main`** (production/release). All `feat/*`, `fix/*`, and `chore/*` branches fork from `develop` and open PRs into `--base develop`.
+
 This repository follows a structured **Agentic AI Harness** separating orchestration, execution, deterministic verification, and human approval:
 
 ```text
 1. Issue Intake      gh issue view <id> (read requirements & acceptance criteria)
-2. Analysis & Plan   Inspect affected files + propose concise plan
+2. Analysis & Plan   Inspect affected files + propose concise plan + branch from `develop`
    ──▶ [HITL Gate 1] Human approves plan before any code edit
 3. Implementation    Edit code + add/update tests (preserve existing behavior)
-4. Local Verify      uv run ruff check src tests eval && uv run pytest && uv run python eval/run_eval.py --provider mock
-   ──▶ [HITL Gate 2] Human approves git commit / push / PR (and any paid live API run)
-5. CI & AI Review    GitHub Actions runs ci.yml + ai-review.yml (OpenRouter PR diff review)
-6. Automated Fixes   Agent reads PR review comments, fixes valid issues, re-runs step 4
-7. Merge & Close     Merge PR with "Closes #<id>" to auto-close GitHub Issue
-8. Failure Audit     If any bug/eval miss occurred, classify failure mode + add regression test
+4. Local Verify      Run ruff + pytest + mock eval AFTER the final edit (must pass 100%)
+   ──▶ [HITL Gate 2] Show proposed commit messages (logic vs. spec/test separated) & get commit approval
+5. Commit            Commit logic/config files and spec/test files separately
+   ──▶ [HITL Gate 3] Explicit human approval before every `git push` / `gh pr create`
+6. Push & Open PR    Push branch + `gh pr create --base develop` → `ci.yml` runs `verify` once, then `ai-review` (`needs: verify`)
+7. Automated Fixes   Agent reads PR review comments, fixes valid issues, re-runs step 4–5
+8. Merge & Release   Merge into `develop` (auto-closes Issue via `Closes #<id>`); release `develop` → `main` via PR
+9. Failure Audit     If any bug/eval miss occurred, classify failure mode + add regression test
 ```
 
 ### Human-in-the-Loop (HITL) Gates
 1. **Gate 1 (Before Coding):** Present files to modify, architectural impact, and verification steps. Do not edit code until approved.
-2. **Gate 2 (Before Commit / Push / Live API Spend):** Never run `git commit`, `git push`, `gh pr create`, or paid OpenRouter API runs without explicit human confirmation.
+2. **Gate 2 (Before Commit):** Split commits between **logic/implementation/config** and **spec/test** files (`tests/`, `eval/`). Always display the proposed commit message(s) and wait for human approval before running `git commit`.
+3. **Gate 3 (Before Push / PR / Live API Spend):** `git push` and `gh pr create` require explicit human approval every time (and local tests must pass first). On GitHub, `ci.yml` runs `verify` once per PR and gates `ai-review` behind `needs: verify`.
 
 ---
 
