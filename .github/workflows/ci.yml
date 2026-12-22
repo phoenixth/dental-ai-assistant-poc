@@ -30,7 +30,7 @@ jobs:
   ai-review:
     needs: verify
     runs-on: ubuntu-latest
-    if: ${{ github.event_name == 'pull_request' && secrets.OPENROUTER_API_KEY != '' && github.actor != 'dependabot[bot]' }}
+    if: ${{ github.event_name == 'pull_request' && github.actor != 'dependabot[bot]' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -40,6 +40,10 @@ jobs:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
+          if [ -z "$OPENROUTER_API_KEY" ]; then
+            echo "OPENROUTER_API_KEY secret is not set; skipping AI review."
+            exit 0
+          fi
           gh pr diff "$PR_NUMBER" > pr.diff
           python3 - <<'PY'
           import json, os, urllib.request
