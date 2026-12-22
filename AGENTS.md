@@ -18,8 +18,7 @@ src/dental_ai/
   llm/                        Base interface, OpenRouter adapter, Mock provider
 eval/                         18-case evaluation dataset & benchmark runner
 tests/                        Unit & FastAPI integration tests (mock mode)
-.github/workflows/ci.yml      Lint + pytest + offline mock eval
-.github/workflows/ai-review.yml  Automated PR diff review via OpenRouter
+.github/workflows/ci.yml      Lint + pytest + offline mock eval, then AI PR review (`needs: verify`)
 README.md / README.th.md      Bilingual documentation (keep in sync)
 ```
 
@@ -39,18 +38,17 @@ This repository follows a structured **Agentic AI Harness** separating orchestra
 4. Local Verify      Run ruff + pytest + mock eval AFTER the final edit (must pass 100%)
    ──▶ [HITL Gate 2] Show proposed commit messages (logic vs. spec/test separated) & get commit approval
 5. Commit            Commit logic/config files and spec/test files separately
-   ──▶ [HITL Gate 3] Explicit human approval before every `git push`
-6. Push & Branch CI  Push branch and verify GitHub Actions `ci.yml` is GREEN before opening PR
-7. Open PR & Review  `gh pr create --base develop` (only after Local Verify + Branch CI pass) → `ai-review.yml` runs
-8. Automated Fixes   Agent reads PR review comments, fixes valid issues, re-runs step 4–6
-9. Merge & Release   Merge into `develop` (auto-closes Issue via `Closes #<id>`); release `develop` → `main` via PR
-10. Failure Audit    If any bug/eval miss occurred, classify failure mode + add regression test
+   ──▶ [HITL Gate 3] Explicit human approval before every `git push` / `gh pr create`
+6. Push & Open PR    Push branch + `gh pr create --base develop` → `ci.yml` runs `verify` once, then `ai-review` (`needs: verify`)
+7. Automated Fixes   Agent reads PR review comments, fixes valid issues, re-runs step 4–5
+8. Merge & Release   Merge into `develop` (auto-closes Issue via `Closes #<id>`); release `develop` → `main` via PR
+9. Failure Audit     If any bug/eval miss occurred, classify failure mode + add regression test
 ```
 
 ### Human-in-the-Loop (HITL) Gates
 1. **Gate 1 (Before Coding):** Present files to modify, architectural impact, and verification steps. Do not edit code until approved.
 2. **Gate 2 (Before Commit):** Split commits between **logic/implementation/config** and **spec/test** files (`tests/`, `eval/`). Always display the proposed commit message(s) and wait for human approval before running `git commit`.
-3. **Gate 3 (Before Push / PR / Live API Spend):** `git push` is a separate guardrail requiring explicit human approval every time. Never open a PR (`gh pr create`) until both local tests and remote branch CI (`ci.yml`) have passed.
+3. **Gate 3 (Before Push / PR / Live API Spend):** `git push` and `gh pr create` require explicit human approval every time (and local tests must pass first). On GitHub, `ci.yml` runs `verify` once per PR and gates `ai-review` behind `needs: verify`.
 
 ---
 
