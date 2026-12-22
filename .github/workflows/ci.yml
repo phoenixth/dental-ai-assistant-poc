@@ -63,13 +63,16 @@ jobs:
           diff = re.sub(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b", "[REDACTED_EMAIL]", diff)
 
           prompt = (
-              "You are a senior Python & AI Security reviewer for a PDPA-aware Dental Clinic RAG service.\n"
-              "Review this PR diff concisely on 4 axes:\n"
-              "1. PDPA & Secrets (no raw PII logged, no leaked keys)\n"
-              "2. Clinical Safety Guardrails (code-layer blocks intact)\n"
-              "3. Python Quality & Type Hints\n"
-              "4. Test Coverage & Regressions\n"
-              "Reply in clear bullet points. If everything looks clean, say LGTM with brief notes.\n\n"
+              "You are a pragmatic senior Python & AI Security reviewer for a PDPA-aware Dental Clinic RAG POC.\n"
+              "Review this PR diff on 4 axes: (1) PDPA & Secrets, (2) Clinical Safety Guardrails, "
+              "(3) Python Quality & Type Hints, (4) Test Coverage & Regressions.\n\n"
+              "Format your response strictly in these 3 sections:\n"
+              "### [CRITICAL] Must Fix Before Merge\n"
+              "- List only real security/PDPA leaks, broken guardrails, or bugs. Write `None` if there are none.\n\n"
+              "### [MINOR] Optional / Non-Blocking\n"
+              "- List optional style, refactoring, or minor edge-case suggestions that do NOT block merging.\n\n"
+              "### Merge Recommendation\n"
+              "- State `APPROVE — Ready to Merge` if [CRITICAL] is None, otherwise `REQUEST CHANGES — Do Not Merge Yet`, with a 1-sentence reason.\n\n"
               f"```diff\n{diff}\n```"
           )
 
