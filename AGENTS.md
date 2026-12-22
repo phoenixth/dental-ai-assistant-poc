@@ -27,27 +27,30 @@ README.md / README.th.md      Bilingual documentation (keep in sync)
 
 ## AI Automated Delivery Workflow (Pattern-First, GitHub-Native)
 
+Branching model: **`develop`** (integration) and **`main`** (production/release). All `feat/*`, `fix/*`, and `chore/*` branches fork from `develop` and open PRs into `--base develop`.
+
 This repository follows a structured **Agentic AI Harness** separating orchestration, execution, deterministic verification, and human approval:
 
 ```text
 1. Issue Intake      gh issue view <id> (read requirements & acceptance criteria)
-2. Analysis & Plan   Inspect affected files + propose concise plan
+2. Analysis & Plan   Inspect affected files + propose concise plan + branch from `develop`
    ──▶ [HITL Gate 1] Human approves plan before any code edit
 3. Implementation    Edit code + add/update tests (preserve existing behavior)
-4. Local Verify      uv run ruff check src tests eval && uv run pytest && uv run python eval/run_eval.py --provider mock
+4. Local Verify      Run ruff + pytest + mock eval AFTER the final edit (must pass 100%)
    ──▶ [HITL Gate 2] Show proposed commit messages (logic vs. spec/test separated) & get commit approval
 5. Commit            Commit logic/config files and spec/test files separately
-   ──▶ [HITL Gate 3] Explicit human approval before every `git push` / `gh pr create`
-6. CI & AI Review    GitHub Actions runs ci.yml + ai-review.yml (OpenRouter PR diff review)
-7. Automated Fixes   Agent reads PR review comments, fixes valid issues, re-runs step 4
-8. Merge & Close     Merge PR with "Closes #<id>" to auto-close GitHub Issue
-9. Failure Audit     If any bug/eval miss occurred, classify failure mode + add regression test
+   ──▶ [HITL Gate 3] Explicit human approval before every `git push`
+6. Push & Branch CI  Push branch and verify GitHub Actions `ci.yml` is GREEN before opening PR
+7. Open PR & Review  `gh pr create --base develop` (only after Local Verify + Branch CI pass) → `ai-review.yml` runs
+8. Automated Fixes   Agent reads PR review comments, fixes valid issues, re-runs step 4–6
+9. Merge & Release   Merge into `develop` (auto-closes Issue via `Closes #<id>`); release `develop` → `main` via PR
+10. Failure Audit    If any bug/eval miss occurred, classify failure mode + add regression test
 ```
 
 ### Human-in-the-Loop (HITL) Gates
 1. **Gate 1 (Before Coding):** Present files to modify, architectural impact, and verification steps. Do not edit code until approved.
 2. **Gate 2 (Before Commit):** Split commits between **logic/implementation/config** and **spec/test** files (`tests/`, `eval/`). Always display the proposed commit message(s) and wait for human approval before running `git commit`.
-3. **Gate 3 (Before Push / PR / Live API Spend):** `git push` is a separate guardrail. Never run `git push`, `gh pr create`, or paid OpenRouter API runs without explicit human approval every time.
+3. **Gate 3 (Before Push / PR / Live API Spend):** `git push` is a separate guardrail requiring explicit human approval every time. Never open a PR (`gh pr create`) until both local tests and remote branch CI (`ci.yml`) have passed.
 
 ---
 
