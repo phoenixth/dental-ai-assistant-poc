@@ -11,7 +11,7 @@ permissions:
 jobs:
   ai-review:
     runs-on: ubuntu-latest
-    if: ${{ secrets.OPENROUTER_API_KEY != '' }}
+    if: ${{ secrets.OPENROUTER_API_KEY != '' && github.actor != 'dependabot[bot]' }}
     steps:
       - uses: actions/checkout@v4
 
