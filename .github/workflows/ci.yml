@@ -2,8 +2,13 @@ name: CI
 
 on:
   push:
+    branches: [develop, main]
   pull_request:
     branches: [develop, main]
+
+permissions:
+  contents: read
+  pull-requests: write
 
 jobs:
   verify:
@@ -21,3 +26,65 @@ jobs:
         run: uv run pytest
       - name: Run offline evaluation smoke test
         run: uv run python eval/run_eval.py --provider mock
+
+  ai-review:
+    needs: verify
+    runs-on: ubuntu-latest
+    if: ${{ github.event_name == 'pull_request' && secrets.OPENROUTER_API_KEY != '' && github.actor != 'dependabot[bot]' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch PR diff and review via OpenRouter (DeepSeek Flash)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          gh pr diff "$PR_NUMBER" > pr.diff
+          python3 - <<'PY'
+          import json, os, urllib.request
+
+          with open("pr.diff", "r", encoding="utf-8", errors="replace") as f:
+              diff = f.read()[:18000]
+
+          if not diff.strip():
+              print("Empty diff, skipping review.")
+              raise SystemExit(0)
+
+          prompt = (
+              "You are a senior Python & AI Security reviewer for a PDPA-aware Dental Clinic RAG service.\n"
+              "Review this PR diff concisely on 4 axes:\n"
+              "1. PDPA & Secrets (no raw PII logged, no leaked keys)\n"
+              "2. Clinical Safety Guardrails (code-layer blocks intact)\n"
+              "3. Python Quality & Type Hints\n"
+              "4. Test Coverage & Regressions\n"
+              "Reply in clear bullet points. If everything looks clean, say LGTM with brief notes.\n\n"
+              f"```diff\n{diff}\n```"
+          )
+
+          payload = json.dumps({
+              "model": "deepseek/deepseek-v4.1-flash",
+              "messages": [{"role": "user", "content": prompt}],
+              "temperature": 0.1,
+              "max_tokens": 700,
+          }).encode("utf-8")
+
+          req = urllib.request.Request(
+              "https://openrouter.ai/api/v1/chat/completions",
+              data=payload,
+              headers={
+                  "Authorization": f"Bearer {os.environ['OPENROUTER_API_KEY']}",
+                  "Content-Type": "application/json",
+                  "X-Title": "dental-ai-assistant-poc-ci-review",
+              },
+          )
+          with urllib.request.urlopen(req, timeout=60) as resp:
+              data = json.loads(resp.read().decode("utf-8"))
+
+          review = data["choices"][0]["message"]["content"].strip()
+          with open("review_comment.md", "w", encoding="utf-8") as out:
+              out.write("### Automated AI Code Review (`deepseek/deepseek-v4.1-flash`)\n\n" + review)
+          PY
+          if [ -f review_comment.md ]; then
+            gh pr comment "$PR_NUMBER" --body-file review_comment.md
+          fi
